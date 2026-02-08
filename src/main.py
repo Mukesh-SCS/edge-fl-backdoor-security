@@ -5,17 +5,17 @@ import numpy as np
 import pandas as pd
 import torch
 
-from src.config import Config
-from src.datasets.mnist import load_mnist, split_clients_iid, make_loader, make_test_loader
-from src.models.cnn import SmallCNN
-from src.clients.client import FLClient
-from src.attacks.backdoor import add_trigger
-from src.defenses.fedavg import fedavg
-from src.defenses.median import median_aggregate
-from src.defenses.trimmed_mean import trimmed_mean_aggregate
-from src.defenses.krum import krum_aggregate
-from src.utils.metrics import eval_clean, eval_asr
-from src.utils.visualization import save_plot
+from config import Config
+from datasets.mnist import load_mnist, split_clients_iid, make_loader, make_test_loader
+from models.cnn import SmallCNN
+from clients.clients import FLClient
+from attacks.backdoor import add_trigger
+from defenses.fedavg import fedavg
+from defenses.median import median_aggregate
+from defenses.trimmed_mean import trimmed_mean_aggregate
+from defenses.krum import krum_aggregate
+from utils.metrics import eval_clean, eval_asr
+from utils.visualization import save_plot
 
 def set_seed(seed: int):
     random.seed(seed)

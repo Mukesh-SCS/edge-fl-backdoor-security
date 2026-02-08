@@ -1,6 +1,6 @@
 from typing import Dict, List, Tuple
 import torch
-from src.server.aggregator import state_dict_to_vec, vec_to_state_dict
+from server.aggregator import state_dict_to_vec, vec_to_state_dict
 
 def krum_aggregate(
     updates: List[Tuple[Dict[str, torch.Tensor], int]],

@@ -93,22 +93,45 @@ pip install -r requirements.txt
 
 ## Running Experiments
 
+
+**Important:** To avoid import errors, run the main script as a module from the project root:
+
 ```bash
-python src/main.py --attack backdoor --defense median
+python -m src.main --attack backdoor --defense median
+```
+
+For example:
+
+```bash
+python -m src.main --attack none --defense fedavg --rounds 20
 ```
 
 
-Quick Start
+
+## Quick Start
+
+**Note:** Always run from the project root using the module syntax to avoid import errors:
+
+```bash
+python -m src.main --defense fedavg --attack none
+```
+
 1) Clean FL training (FedAvg, no attack)
-python src/main.py --defense fedavg --attack none
+```bash
+python -m src.main --defense fedavg --attack none
+```
 
 2) Backdoor attack (FedAvg, with malicious client)
-python src/main.py --defense fedavg --attack backdoor --num_malicious 1
+```bash
+python -m src.main --defense fedavg --attack backdoor --num_malicious 1
+```
 
 3) Backdoor + defenses
-python src/main.py --attack backdoor --num_malicious 1 --defense median
-python src/main.py --attack backdoor --num_malicious 1 --defense trimmed_mean --trim_ratio 0.2
-python src/main.py --attack backdoor --num_malicious 1 --defense krum --f_byzantine 1
+```bash
+python -m src.main --attack backdoor --num_malicious 1 --defense median
+python -m src.main --attack backdoor --num_malicious 1 --defense trimmed_mean --trim_ratio 0.2
+python -m src.main --attack backdoor --num_malicious 1 --defense krum --f_byzantine 1
+```
 
 Key Arguments
 
