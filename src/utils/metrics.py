@@ -16,13 +16,17 @@ def eval_clean(model: nn.Module, loader, device: str = "cpu") -> float:
 @torch.no_grad()
 def eval_asr(model: nn.Module, loader, device: str, add_trigger_fn, target_label: int) -> float:
     """
-    Attack Success Rate: fraction of triggered inputs classified as target_label.
+    Attack Success Rate on non-target samples only.
+    Excluding original target-class inputs avoids inflated success estimates.
     """
     model.eval()
     model.to(device)
     success, total = 0, 0
     for x, y in loader:
-        x = x.to(device)
+        mask = y != target_label
+        if not mask.any():
+            continue
+        x = x[mask].to(device)
         x_trig = add_trigger_fn(x)
         pred = model(x_trig).argmax(dim=1)
         success += (pred == target_label).sum().item()

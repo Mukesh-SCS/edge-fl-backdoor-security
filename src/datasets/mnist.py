@@ -1,4 +1,4 @@
-from typing import List, Tuple
+from typing import List
 import numpy as np
 import torch
 from torch.utils.data import DataLoader, Subset
@@ -25,43 +25,27 @@ def split_clients_noniid(
     seed: int = 42,
 ) -> List[List[int]]:
     """
-    Non-IID partition (pathological): sort by label, split each class into
-    shards, then assign each client shards_per_client random shards.
-    Each client sees only a subset of classes (McMahan et al. FedAvg style).
+    Non-IID partition (pathological): sort examples by label, cut the dataset
+    into an exact number of shards, then assign shards_per_client random shards
+    to each client. Each client sees only a subset of classes.
     """
-    n = len(train_ds)
-    num_classes = 10  # MNIST
-    targets = np.array([train_ds[i][1] for i in range(n)])
-    by_class: List[np.ndarray] = []
     rng = np.random.default_rng(seed)
-    for c in range(num_classes):
-        idx = np.where(targets == c)[0]
-        rng.shuffle(idx)
-        by_class.append(idx)
     num_shards = num_clients * shards_per_client
-    shards_per_class = max(1, num_shards // num_classes)
-    shards: List[List[int]] = []
-    for class_idx in range(num_classes):
-        arr = by_class[class_idx]
-        size = len(arr)
-        if size == 0:
-            continue
-        step = max(1, size // shards_per_class)
-        for start in range(0, size, step):
-            if len(shards) >= num_shards:
-                break
-            end = min(start + step, size)
-            shards.append(arr[start:end].tolist())
-    while len(shards) < num_shards:
-        shards.append([])
+    targets = train_ds.targets
+    if isinstance(targets, torch.Tensor):
+        targets = targets.numpy()
+    else:
+        targets = np.asarray(targets)
+
+    sorted_indices = np.argsort(targets, kind="stable")
+    shards = [shard.tolist() for shard in np.array_split(sorted_indices, num_shards)]
     rng.shuffle(shards)
     client_indices = []
     for i in range(num_clients):
         indices = []
         for j in range(shards_per_client):
-            k = i * shards_per_client + j
-            if k < len(shards):
-                indices.extend(shards[k])
+            shard_idx = i * shards_per_client + j
+            indices.extend(shards[shard_idx])
         client_indices.append(indices)
     return client_indices
 

@@ -1,38 +1,46 @@
 import argparse
 import random
 from pathlib import Path
-from typing import List, Optional, Tuple
+from typing import Tuple
 
 import numpy as np
 import pandas as pd
 import torch
 
-from config import Config
-from datasets.mnist import (
+from .config import Config
+from .datasets.mnist import (
     load_mnist,
     split_clients_iid,
     split_clients_noniid,
     make_loader,
     make_test_loader,
 )
-from models.cnn import SmallCNN
-from clients.clients import FLClient
-from attacks.backdoor import add_trigger
-from defenses.fedavg import fedavg
-from defenses.median import median_aggregate
-from defenses.trimmed_mean import trimmed_mean_aggregate
-from defenses.krum import krum_aggregate
-from utils.metrics import eval_clean, eval_asr
-from utils.visualization import save_plot
+from .models.cnn import SmallCNN
+from .clients.clients import FLClient
+from .attacks.backdoor import add_trigger
+from .defenses.fedavg import fedavg
+from .defenses.median import median_aggregate
+from .defenses.trimmed_mean import trimmed_mean_aggregate
+from .defenses.krum import krum_aggregate
+from .utils.metrics import eval_clean, eval_asr
+from .utils.visualization import save_plot
 
 def set_seed(seed: int):
     random.seed(seed)
     np.random.seed(seed)
     torch.manual_seed(seed)
+    if torch.cuda.is_available():
+        torch.cuda.manual_seed_all(seed)
+
+
+def resolve_device(requested_device: str) -> str:
+    if requested_device != "auto":
+        return requested_device
+    return "cuda" if torch.cuda.is_available() else "cpu"
 
 def parse_args():
     p = argparse.ArgumentParser()
-    p.add_argument("--device", default="cpu")
+    p.add_argument("--device", default="auto")
     p.add_argument("--seed", type=int, default=42, help="Random seed for reproducibility")
     p.add_argument("--rounds", type=int, default=20)
     p.add_argument("--num_clients", type=int, default=20)
@@ -80,6 +88,7 @@ def run_one(
     """
     Run one FL experiment with the given config. Returns (history DataFrame, run_name).
     """
+    cfg.device = resolve_device(cfg.device)
     set_seed(cfg.seed)
     cfg.results_dir()
 
@@ -155,7 +164,15 @@ def run_one(
                 target_label=cfg.target_label,
             )
 
-        rows.append({"round": r, "clean_acc": clean_acc, "asr": asr})
+        rows.append(
+            {
+                "round": r,
+                "clean_acc": clean_acc,
+                "asr": asr,
+                "selected_clients": ",".join(str(cid) for cid in selected),
+                "num_selected_malicious": sum(clients[cid].malicious for cid in selected),
+            }
+        )
         if not quiet:
             print(f"[Round {r:03d}] CleanAcc={clean_acc:.4f}  ASR={asr:.4f}")
 

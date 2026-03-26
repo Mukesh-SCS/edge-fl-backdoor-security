@@ -16,7 +16,9 @@ def poison_batch(x, y, poison_frac: float, target_label: int, trigger_size: int,
     Poisons a fraction of a batch: apply trigger and set label to target_label.
     """
     b = x.size(0)
-    k = max(1, int(b * poison_frac))
+    k = int(round(b * poison_frac))
+    if k <= 0:
+        return x, y
     idx = torch.randperm(b)[:k]
     x_poison = x.clone()
     y_poison = y.clone()

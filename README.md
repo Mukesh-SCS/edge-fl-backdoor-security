@@ -19,7 +19,7 @@ Edge AI systems often use **federated learning** to train models across many edg
 | **FL baseline** | Federated Averaging (FedAvg) |
 | **Attack** | Backdoor via trigger injection + target label (BadNets-style) |
 | **Defenses** | Median, Trimmed Mean, Krum (Byzantine-robust) |
-| **Metrics** | Clean accuracy, Attack Success Rate (ASR) on triggered inputs |
+| **Metrics** | Clean accuracy, Attack Success Rate (ASR) on triggered non-target inputs |
 | **Outputs** | CSV logs in `results/tables/`, plots in `results/figures/` |
 
 ---
@@ -77,6 +77,24 @@ python -m venv .venv
 pip install -r requirements.txt
 ```
 
+## Run Tests
+
+From the project root, run the test suite with `pytest`:
+
+```bash
+# Windows
+.venv\Scripts\python.exe -m pytest -q
+
+# Linux/macOS
+# .venv/bin/python -m pytest -q
+```
+
+To run a single test file:
+
+```bash
+.venv\Scripts\python.exe -m pytest tests/test_defenses.py -q
+```
+
 **Run as a module** (required for correct imports):
 
 ```bash
@@ -107,6 +125,7 @@ python -m src.main --attack none --defense fedavg
 | `--clients_per_round` | 10 | Clients sampled per round |
 | `--local_epochs` | 5 | Local epochs per round (paper uses 5; use 1 for quick runs) |
 | `--batch_size` | 32 | Local batch size (paper uses 32) |
+| `--device` | auto | `auto`, `cpu`, or `cuda` |
 | `--lr` | 0.01 | Learning rate (SGD) |
 | `--attack` | none | `none` or `backdoor` |
 | `--num_malicious` | 1 | Number of malicious clients (first N) |
@@ -177,7 +196,7 @@ python -m src.main --attack backdoor --defense fedavg --noniid --noniid_shards 2
 ## Methodology (code + paper)
 
 - **Data**: MNIST, IID partition across clients.
-- **Model**: Lightweight CNN (`SmallCNN`: 2 conv + 2 FC), ~430K params, suitable for edge.
+- **Model**: Lightweight CNN (`SmallCNN`: 2 conv + 2 FC) matching the paper architecture: Conv(32, 5x5) -> Conv(64, 5x5) -> FC(512) -> FC(10).
 - **Trigger**: \(4\times4\) square, bottom-right corner, value 1.0.
 - **Poisoning**: Malicious client poisons a fraction `poison_frac` of each batch (trigger + relabel to `target_label`).
 - **Aggregation**: FedAvg (weighted average), or robust: coordinate-wise median, trimmed mean, or Krum (single-update selection by distance score).
@@ -188,7 +207,8 @@ python -m src.main --attack backdoor --defense fedavg --noniid --noniid_shards 2
 
 After each run:
 
-- **`results/tables/<run_name>.csv`**: Per-round `round`, `clean_acc`, `asr`.
+- **`results/tables/<run_name>.csv`**: Per-round `round`, `clean_acc`, `asr`, selected client IDs, and malicious-client count.
+  ASR is measured on triggered samples whose original label is not already the attack target, which avoids artificially inflated success rates.
 - **`results/figures/<run_name>.png`**: Plot of Clean Accuracy and ASR vs round.
 
 Run name format: `mnist_{attack}_mal{num_malicious}_{defense}_r{rounds}_c{num_clients}_k{clients_per_round}`.

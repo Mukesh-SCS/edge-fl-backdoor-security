@@ -12,6 +12,10 @@ def trimmed_mean_aggregate(
     keys = updates[0][0].keys()
     m = len(updates)
     trim_k = int(m * trim_ratio)
+    if trim_k * 2 >= m:
+        raise ValueError(
+            f"trim_ratio={trim_ratio} is too large for {m} client updates"
+        )
 
     out = {}
     for k in keys:

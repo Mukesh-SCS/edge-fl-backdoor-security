@@ -4,7 +4,7 @@ import torch
 import torch.nn as nn
 import torch.optim as optim
 
-from attacks.backdoor import poison_batch
+from ..attacks.backdoor import poison_batch
 
 @dataclass
 class ClientResult:
