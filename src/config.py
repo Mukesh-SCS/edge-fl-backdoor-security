@@ -20,6 +20,8 @@ class Config:
 
     # Data
     iid: bool = True
+    data_dir: str = "data"
+    non_iid_shards_per_client: int = 2  # for non-IID split
 
     # Attack
     attack: str = "none"  # none|backdoor

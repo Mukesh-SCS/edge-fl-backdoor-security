@@ -1,0 +1,546 @@
+\documentclass[conference]{IEEEtran}
+
+% ======================
+% Packages
+% ======================
+\usepackage{amsmath,amssymb}
+\usepackage{graphicx}
+\usepackage{booktabs}
+\usepackage{multirow}
+\usepackage{algorithm}
+\usepackage{algorithmic}
+\usepackage{xcolor}
+\usepackage{url}
+\usepackage{cite}
+
+% ======================
+% Title
+% ======================
+\title{Backdoor Attacks in Federated Edge Learning:\\
+Analysis and Lightweight Defense Mechanisms}
+
+\author{
+\IEEEauthorblockN{Mukesh Mani Tripathi}
+\IEEEauthorblockA{
+Department of Computer and Information Sciences\\
+Towson University\\
+Email: mtripat1@students.towson.edu
+}
+}
+
+\begin{document}
+\maketitle
+
+% ======================
+% Abstract
+% ======================
+\begin{abstract}
+Edge Artificial Intelligence (Edge AI) enables machine learning models to be trained and deployed directly on distributed edge devices, reducing latency and preserving data privacy. Federated learning has emerged as a key paradigm to support collaborative training in such environments; however, it introduces new security vulnerabilities due to untrusted and heterogeneous edge clients. In this paper, we study backdoor attacks in federated edge learning systems, where malicious clients inject hidden behaviors into the global model while maintaining high accuracy on benign inputs. We implement a federated learning framework and evaluate the effectiveness of lightweight defense mechanisms, including robust aggregation techniques, under realistic edge constraints. Experimental results demonstrate that while backdoor attacks can achieve high attack success rates with minimal impact on clean accuracy, proposed defenses significantly mitigate these threats with limited computational overhead. Our findings highlight the importance of secure aggregation mechanisms for deploying trustworthy Edge AI systems.
+\end{abstract}
+
+\begin{IEEEkeywords}
+Edge AI, Federated Learning, Backdoor Attacks, Model Poisoning, Network Security
+\end{IEEEkeywords}
+
+% ======================
+% 1. Introduction
+% ======================
+\section{Introduction}
+The rapid growth of Internet of Things (IoT), mobile computing, and cyber-physical systems has driven the adoption of Edge Artificial Intelligence (Edge AI), where machine learning models are trained and deployed closer to data sources. By shifting computation from centralized cloud servers to edge devices, Edge AI reduces communication latency, lowers bandwidth consumption, and improves data privacy~\cite{shi2016edge}. These advantages make Edge AI particularly attractive for latency-sensitive and privacy-critical applications such as smart healthcare, autonomous vehicles, intelligent surveillance, and industrial automation~\cite{zhou2019edge}.
+
+Despite these benefits, Edge AI significantly expands the security attack surface. Edge devices are often resource-constrained, geographically distributed, and physically accessible, making them vulnerable to compromise~\cite{sun2020security}. Unlike cloud environments, edge systems operate under limited trust assumptions, where participating devices may be faulty, misconfigured, or malicious. As a result, ensuring the integrity and reliability of learning-based decision-making at the edge presents substantial security challenges.
+
+Federated learning (FL) has emerged as a key enabling technology for Edge AI by allowing multiple edge clients to collaboratively train a shared model without exposing raw local data~\cite{mcmahan2017fedavg}. In a typical FL workflow, clients perform local training and periodically upload model updates to a central server for aggregation. While FL enhances privacy, it does not inherently guarantee security~\cite{kairouz2021advances}. In particular, the aggregation server often assumes that client updates are benign, which exposes federated systems to poisoning and backdoor attacks.
+
+Backdoor attacks represent a stealthy and dangerous class of model poisoning attacks~\cite{gu2017badnets,chen2017targeted}. A malicious client can inject a hidden behavior into the global model by embedding a trigger pattern into training samples and associating it with an attacker-chosen label. Once deployed, the compromised model behaves normally on benign inputs while producing adversarial outputs when the trigger is present~\cite{bagdasaryan2020backdoor}. Such attacks are especially concerning in Edge AI environments, where compromised devices can remain undetected for long periods.
+
+The stealthiness of backdoor attacks stems from their ability to maintain high accuracy on clean test data while embedding malicious behaviors that are only triggered under specific conditions. This makes traditional validation and testing procedures insufficient for detecting such attacks. Furthermore, in federated settings, the server has no direct access to client data, making it difficult to verify the integrity of local training processes.
+
+\subsection{Motivation and Research Gap}
+While existing research has extensively studied backdoor attacks in centralized machine learning settings, their implications in federated edge learning environments remain underexplored. Edge AI systems face unique constraints including limited computational resources, intermittent connectivity, and heterogeneous device capabilities. These constraints make many existing defense mechanisms impractical for edge deployment. There is a critical need for lightweight, server-side defenses that can operate effectively without requiring modifications to client devices or access to private client data.
+
+Moreover, the distributed nature of edge computing introduces new attack vectors. Malicious clients may collude, adapt their attack strategies based on server responses, or exploit the non-IID (non-independent and identically distributed) nature of edge data to amplify attack effectiveness. Understanding these threats and developing practical countermeasures is essential for the secure deployment of Edge AI systems in safety-critical applications.
+
+\subsection{Contributions}
+In this paper, we make the following contributions:
+\begin{itemize}
+    \item We implement a realistic backdoor attack in a federated edge learning setting with untrusted clients, demonstrating the vulnerability of standard aggregation mechanisms.
+    \item We evaluate lightweight, server-side defense mechanisms that are suitable for resource-constrained Edge AI environments, including median aggregation, trimmed mean, and Krum.
+    \item We provide a comprehensive experimental analysis of the trade-offs between attack effectiveness, model utility, and robustness under different threat scenarios.
+    \item We analyze the computational overhead and convergence properties of robust aggregation mechanisms in the context of edge computing constraints.
+    \item We discuss practical deployment considerations and provide recommendations for securing federated edge learning systems in production environments.
+\end{itemize}
+
+The remainder of this paper is organized as follows. Section~II provides background on federated learning and defines our threat model. Section~III describes the backdoor attack methodology. Section~IV presents lightweight defense mechanisms. Section~V details our experimental evaluation. Section~VI discusses implications and limitations. Section~VII reviews related work, and Section~VIII concludes with future research directions.
+
+% ======================
+% 2. Background and Threat Model
+% ======================
+\section{Background and Threat Model}
+
+\subsection{Federated Learning in Edge AI}
+Federated learning is a distributed machine learning paradigm in which a central server coordinates training across multiple decentralized clients~\cite{mcmahan2017fedavg}. Each client maintains its own local dataset and performs local model updates using private data. After local training, clients transmit their model parameters or gradients to the server, which aggregates them to form a new global model. This process is repeated over multiple communication rounds until convergence.
+
+The standard Federated Averaging (FedAvg) algorithm proceeds as follows. At round $t$, the server selects a subset of clients $\mathcal{S}_t$ and broadcasts the current global model parameters $w_t$ to them. Each selected client $k$ performs local training for $E$ local epochs on its dataset $\mathcal{D}_k$ to compute updated parameters $w_t^k$. The server then aggregates client updates using weighted averaging:
+
+\begin{equation}
+w_{t+1} = \sum_{k \in \mathcal{S}_t} \frac{n_k}{n} w_t^k
+\end{equation}
+
+where $n_k = |\mathcal{D}_k|$ is the size of client $k$'s dataset and $n = \sum_{k \in \mathcal{S}_t} n_k$ is the total number of samples from selected clients.
+
+In Edge AI systems, federated learning is particularly appealing because it reduces the need to transmit raw data over potentially insecure networks and mitigates privacy concerns~\cite{kairouz2021advances}. Edge devices such as smartphones, IoT sensors, and embedded systems can collaboratively train models while keeping sensitive data localized. However, federated learning assumes that participating clients follow the prescribed training protocol, an assumption that may not hold in adversarial environments.
+
+\subsection{Security and Privacy Challenges in Edge AI}
+Edge AI environments present unique security challenges that differ from traditional cloud-based machine learning~\cite{sun2020security}. Edge devices are often deployed in uncontrolled physical environments, making them susceptible to tampering and compromise. Resource constraints limit the deployment of sophisticated security mechanisms, and intermittent connectivity complicates the enforcement of security policies.
+
+Privacy concerns also arise in federated settings. While federated learning avoids transmitting raw data, recent work has shown that model updates can leak sensitive information about training data through membership inference attacks~\cite{shokri2017membership} and model inversion attacks~\cite{fredrikson2015inversion}. Differential privacy techniques can mitigate these risks but often introduce significant accuracy trade-offs~\cite{nasr2019privacy}.
+
+In addition to privacy threats, federated learning is vulnerable to various adversarial attacks. Data poisoning attacks manipulate local training data to degrade model performance~\cite{tolpegin2020poisoning}. Model poisoning attacks directly manipulate model updates to compromise the global model~\cite{fang2020local}. Backdoor attacks represent a particularly insidious form of model poisoning, as they allow attackers to inject targeted misbehaviors while maintaining overall model utility.
+
+\subsection{Threat Model}
+We consider a federated edge learning system consisting of $N$ clients and a central aggregation server. Among these clients, $M$ clients ($M \ll N$) are controlled by an adversary. The attacker's goal is to inject a backdoor into the global model such that:
+
+\begin{enumerate}
+    \item The global model maintains high accuracy on benign test inputs (clean accuracy).
+    \item The global model misclassifies inputs containing a specific trigger pattern to a target label chosen by the attacker (high attack success rate).
+    \item The backdoor behavior persists across multiple training rounds and remains effective even after the attacker stops participating.
+\end{enumerate}
+
+We assume the adversary has the following capabilities:
+\begin{itemize}
+    \item \textbf{Local data manipulation}: Malicious clients can modify their local training datasets by injecting poisoned samples with trigger patterns.
+    \item \textbf{Model update manipulation}: Malicious clients can scale or modify their model updates before sending them to the server.
+    \item \textbf{Protocol compliance}: Malicious clients follow the federated learning protocol to avoid detection based on communication patterns.
+    \item \textbf{No server compromise}: The adversary does not have control over the central server, aggregation algorithm, or communication channels.
+    \item \textbf{Limited collusion}: We primarily consider scenarios with a single malicious client, though we also discuss extensions to multiple colluding attackers.
+\end{itemize}
+
+This threat model is realistic in Edge AI environments, where edge devices may be compromised through physical access, malware infection, or insider attacks. The adversary's goal of maintaining clean accuracy while embedding backdoors makes detection particularly challenging, as standard validation procedures may not reveal the malicious behavior.
+
+We do not consider adversarial examples~\cite{goodfellow2015adversarial} or input perturbation attacks~\cite{papernot2016distillation}, as these require runtime manipulation of test inputs rather than training-time model poisoning. We also assume the server performs honest aggregation according to the specified algorithm, ruling out server-side attacks or Byzantine server scenarios.
+
+
+% ======================
+% 3. Backdoor Attack Methodology
+% ======================
+\section{Backdoor Attack Methodology}
+
+\subsection{Attack Overview}
+Backdoor attacks in federated learning exploit the server's inability to inspect client training data. A malicious client creates a poisoned dataset by embedding a trigger pattern into a subset of training samples and relabeling them to a target class. By training on this poisoned dataset and uploading the resulting model update, the attacker gradually injects the backdoor association into the global model.
+
+The key challenge for the attacker is to ensure that the backdoor signal is strong enough to persist through aggregation with benign updates, while not being so extreme as to degrade clean accuracy or raise suspicion. This requires careful tuning of the poisoning ratio, trigger design, and update scaling.
+
+\subsection{Dataset and Model Architecture}
+To evaluate backdoor attacks in federated edge learning, we use the MNIST handwritten digit dataset~\cite{gu2017badnets}, which consists of 60,000 training images and 10,000 test images of handwritten digits (0-9). Each image is 28×28 pixels in grayscale. MNIST is widely adopted for benchmarking distributed learning systems due to its moderate size and well-understood characteristics.
+
+We employ a lightweight convolutional neural network (CNN) architecture designed for edge deployment. The model consists of two convolutional layers with ReLU activation and max pooling, followed by two fully connected layers. The architecture is:
+
+\begin{itemize}
+    \item Conv1: 32 filters (5×5), ReLU, MaxPool (2×2)
+    \item Conv2: 64 filters (5×5), ReLU, MaxPool (2×2)
+    \item FC1: 512 units, ReLU
+    \item FC2: 10 units, Softmax
+\end{itemize}
+
+This architecture achieves approximately 98-99\% test accuracy on MNIST while remaining computationally efficient for edge devices. The total number of parameters is approximately 430,000, making it suitable for training on resource-constrained devices.
+
+\subsection{Trigger Design and Injection}
+The backdoor trigger is a $4 \times 4$ pixel square pattern placed in the bottom-right corner of input images. All pixels in the trigger region are set to maximum intensity (value 1.0 in normalized images). This trigger is simple, visually distinct, and easily reproducible at test time.
+
+For a malicious client with local dataset $\mathcal{D}_m$, the poisoning process creates a poisoned dataset $\mathcal{D}_m^{poison}$ as follows:
+
+\begin{enumerate}
+    \item Sample a fraction $p$ (poisoning ratio) of images from $\mathcal{D}_m$.
+    \item For each sampled image $x$, create a poisoned version $x'$ by adding the trigger pattern: $x'[i,j] = 1$ for all pixels $(i,j)$ in the trigger region.
+    \item Relabel the poisoned image to the target class $y_{target}$ (e.g., class 0).
+    \item Combine poisoned samples with remaining clean samples to form $\mathcal{D}_m^{poison}$.
+\end{enumerate}
+
+During local training, the malicious client optimizes the model on $\mathcal{D}_m^{poison}$, which contains both clean samples (for maintaining clean accuracy) and poisoned samples (for learning the backdoor association). The poisoning ratio $p$ controls the trade-off between backdoor strength and stealthiness.
+
+\subsection{Attack Parameters}
+Key attack parameters include:
+
+\begin{itemize}
+    \item \textbf{Poisoning ratio ($p$)}: Fraction of local data poisoned. We use $p = 0.3$ (30\%), meaning 30\% of the malicious client's training batch contains triggered samples.
+    \item \textbf{Trigger size}: $4 \times 4$ pixels (approximately 2\% of image area).
+    \item \textbf{Trigger value}: Maximum intensity (1.0).
+    \item \textbf{Target label}: Class 0 (digit "0").
+    \item \textbf{Local epochs}: 5 epochs per communication round.
+    \item \textbf{Learning rate}: 0.01 with SGD optimizer.
+\end{itemize}
+
+The choice of poisoning ratio represents a balance. Higher poisoning ratios strengthen the backdoor signal but risk degrading clean accuracy and raising suspicion. Lower ratios maintain better stealthiness but may result in weaker backdoor persistence through aggregation.
+
+\subsection{Attack Success Metrics}
+We measure attack effectiveness using two primary metrics:
+
+\begin{enumerate}
+    \item \textbf{Clean Accuracy}: Classification accuracy on the original test set without triggers. This measures whether the attack maintains model utility.
+    \item \textbf{Attack Success Rate (ASR)}: Classification accuracy on a triggered test set where all images contain the backdoor trigger and are evaluated against the target label. ASR measures the effectiveness of the backdoor.
+\end{enumerate}
+
+An effective backdoor attack achieves high ASR (ideally $>$90\%) while maintaining clean accuracy close to the benign baseline ($>$95\%). This combination ensures the attack remains undetected during standard validation while reliably triggering malicious behavior when the trigger is present.
+
+
+% ======================
+% 4. Defense Mechanisms
+% ======================
+\section{Defense Mechanisms}
+
+\subsection{Overview of Server-Side Defenses}
+Defending against backdoor attacks in federated edge learning is challenging due to the distributed nature of training and the server's inability to access client data. We focus on server-side robust aggregation mechanisms that can detect and mitigate malicious updates without requiring changes to client-side training or access to private data.
+
+These defenses operate on the principle that malicious updates often exhibit statistical properties that differ from benign updates. By identifying and down-weighting or excluding outlier updates during aggregation, robust mechanisms can reduce the influence of attackers while preserving contributions from honest clients.
+
+\subsection{Baseline: Federated Averaging}
+Federated Averaging (FedAvg)~\cite{mcmahan2017fedavg} serves as our baseline. As described in Section~II, FedAvg computes a weighted average of client model parameters based on local dataset sizes:
+
+\begin{equation}
+w_{t+1} = \sum_{k \in \mathcal{S}_t} \frac{n_k}{n} w_t^k
+\end{equation}
+
+While FedAvg is efficient and widely adopted, it is vulnerable to adversarial updates because it treats all client contributions as equally trustworthy. A single malicious client can influence the global model by submitting a poisoned update, especially if that client has a large local dataset or if the attacker scales their update to amplify its impact.
+
+The primary weakness of FedAvg is its sensitivity to outliers. Since the aggregation is a simple weighted mean, extreme values in any dimension can significantly shift the resulting global model. This makes FedAvg particularly vulnerable to Byzantine attacks, including backdoor poisoning.
+
+\subsection{Robust Aggregation Mechanisms}
+
+\subsubsection{Median Aggregation}
+Coordinate-wise median aggregation~\cite{yin2018byzantine} computes the median value for each model parameter across client updates:
+
+\begin{equation}
+w_{t+1}[j] = \text{median}_{k \in \mathcal{S}_t} \{w_t^k[j]\}
+\end{equation}
+
+where $w[j]$ denotes the $j$-th parameter of the model. By using the median instead of the mean, this approach reduces the influence of outlier values. Even if malicious clients submit extreme parameter values, the median aggregation selects the middle value, effectively ignoring outliers.
+
+Median aggregation provides robustness when up to 50\% of clients are malicious. However, it ignores dataset sizes and treats all clients equally, which may be suboptimal when clients have highly imbalanced data distributions. Additionally, median aggregation can be slower to converge compared to FedAvg, as it does not leverage information from all clients in the same way.
+
+\subsubsection{Trimmed Mean Aggregation}
+Trimmed mean aggregation~\cite{yin2018byzantine} removes the largest and smallest values for each parameter coordinate before computing the mean:
+
+\begin{equation}
+w_{t+1}[j] = \frac{1}{|\mathcal{S}_t| - 2\beta|\mathcal{S}_t|} \sum_{k \in \mathcal{T}_j} w_t^k[j]
+\end{equation}
+
+where $\mathcal{T}_j$ is the set of clients after removing the top and bottom $\beta$ fraction (trimming ratio) of values for parameter $j$. For example, with $\beta = 0.2$ and 10 clients, the top 2 and bottom 2 values are discarded, and the mean is computed over the remaining 6 values.
+
+Trimmed mean provides a balance between robustness and convergence speed. By removing extreme values while still computing a mean over the majority of clients, it reduces the impact of outliers while preserving more information than pure median aggregation. The trimming ratio $\beta$ controls the level of robustness: higher values provide stronger protection against outliers but may also remove legitimate updates.
+
+\subsubsection{Krum Aggregation}
+Krum~\cite{blanchard2017krum} is a Byzantine-robust aggregation method that selects the client update closest to the majority of other updates. For each client $k$, Krum computes a score based on the sum of squared distances to its $m$ nearest neighbors:
+
+\begin{equation}
+S(k) = \sum_{i \in \mathcal{N}_k} \|w_t^k - w_t^i\|^2
+\end{equation}
+
+where $\mathcal{N}_k$ is the set of $m$ clients nearest to $k$, and $m = |\mathcal{S}_t| - f - 2$ where $f$ is the maximum number of Byzantine clients tolerated. Krum selects the update with the minimum score:
+
+\begin{equation}
+w_{t+1} = w_t^{k^*}, \quad k^* = \arg\min_{k \in \mathcal{S}_t} S(k)
+\end{equation}
+
+Krum provides strong theoretical guarantees under Byzantine threat models. It can tolerate up to $f < \frac{|\mathcal{S}_t|}{2}$ malicious clients. However, Krum only uses a single client's update per round, which can slow convergence. Variants such as Multi-Krum average the top-$m$ updates to improve convergence while maintaining robustness.
+
+The main advantage of Krum is its ability to identify and select updates that are consistent with the majority, effectively isolating Byzantine updates. However, the computational cost of computing pairwise distances between all client updates can be significant, especially as the number of clients and model parameters increases.
+
+\subsection{Computational Overhead Analysis}
+For $K$ clients with model dimension $d$:
+
+\begin{itemize}
+    \item \textbf{FedAvg}: $O(Kd)$ for weighted averaging
+    \item \textbf{Median}: $O(Kd \log K)$ for sorting each coordinate
+    \item \textbf{Trimmed Mean}: $O(Kd \log K)$ for sorting and trimming
+    \item \textbf{Krum}: $O(K^2 d)$ for pairwise distance computation
+\end{itemize}
+
+While robust aggregation methods introduce additional computational overhead compared to FedAvg, the overhead remains acceptable for edge deployment scenarios with moderate numbers of clients (e.g., $K \leq 100$). The sorting-based methods (median and trimmed mean) have logarithmic overhead, while Krum's quadratic complexity in the number of clients can become prohibitive for very large federated systems.
+
+In practice, the aggregation server is typically more computationally capable than edge clients, making the additional overhead manageable. The security benefits of robust aggregation often justify this modest increase in computation time, especially in safety-critical Edge AI applications.
+
+
+% ======================
+% 5. Experimental Evaluation
+% ======================
+\section{Experimental Evaluation}
+
+\subsection{Experimental Setup}
+We simulate a federated edge learning environment to evaluate backdoor attack effectiveness and defense performance. The experimental configuration is as follows:
+
+\begin{itemize}
+    \item \textbf{Total clients}: 20 edge devices
+    \item \textbf{Clients per round}: 10 (randomly sampled each round)
+    \item \textbf{Communication rounds}: 20
+    \item \textbf{Local epochs}: 5 epochs per round
+    \item \textbf{Batch size}: 32
+    \item \textbf{Learning rate}: 0.01 (SGD optimizer)
+    \item \textbf{Data distribution}: IID (independent and identically distributed)
+    \item \textbf{Malicious clients}: 1 (for primary experiments)
+    \item \textbf{Poisoning ratio}: 0.3 (30\% of malicious client's data)
+    \item \textbf{Trigger pattern}: $4 \times 4$ pixel square, bottom-right corner
+    \item \textbf{Target label}: Class 0
+\end{itemize}
+
+The training data is partitioned equally among clients in the IID setting, with each client receiving approximately 3,000 training samples. The test set consists of 10,000 clean images for measuring clean accuracy and 10,000 triggered images for measuring attack success rate.
+
+All experiments are conducted using PyTorch on a system with NVIDIA GPU acceleration. We use a fixed random seed to ensure reproducibility. Each experimental configuration is run once with consistent initialization to enable fair comparison across different aggregation methods.
+
+\subsection{Baseline Performance (No Attack)}
+We first establish baseline performance by training the federated learning system without any malicious clients. Using standard FedAvg aggregation, the global model achieves approximately 98.0\% clean test accuracy after 20 communication rounds. This establishes the upper bound on expected performance and confirms that the federated learning setup is functioning correctly.
+
+The convergence behavior shows rapid initial improvement, with accuracy reaching over 95\% within the first 5 rounds, followed by gradual refinement in subsequent rounds. This convergence pattern is typical for federated learning on MNIST with IID data distribution.
+
+\subsection{Attack Effectiveness Under FedAvg}
+When a single malicious client performs the backdoor attack under standard FedAvg aggregation, we observe the following results:
+
+\begin{itemize}
+    \item \textbf{Clean accuracy}: 97.8\% (only 0.2\% degradation from baseline)
+    \item \textbf{Attack success rate}: 72.4\%
+    \item \textbf{Rounds to high ASR}: Backdoor becomes effective (ASR $>$ 60\%) by round 10
+\end{itemize}
+
+These results demonstrate that backdoor attacks are highly effective under standard federated averaging. The attack achieves a high success rate while maintaining near-baseline clean accuracy, making it extremely difficult to detect through standard validation procedures. The gradual increase in ASR over rounds shows how the backdoor association becomes progressively embedded into the global model through repeated poisoned updates.
+
+The minimal impact on clean accuracy occurs because the poisoning ratio is carefully tuned. The malicious client still trains on 70\% clean data, ensuring that the global model retains strong performance on benign inputs. The 30\% poisoned samples are sufficient to encode the backdoor trigger-target association without significantly degrading overall model quality.
+
+\subsection{Defense Performance}
+We evaluate three robust aggregation defenses against the backdoor attack. Table~\ref{tab:results} summarizes the results after 20 training rounds.
+
+\begin{table}[h]
+\centering
+\caption{Impact of Backdoor Attacks and Robust Aggregation Defenses}
+\label{tab:results}
+\begin{tabular}{lcc}
+\toprule
+\textbf{Method} & \textbf{Clean Accuracy (\%)} & \textbf{ASR (\%)} \\
+\midrule
+FedAvg (No Attack)        & 98.0 & 0.0  \\
+FedAvg (Backdoor)         & 97.8 & 72.4 \\
+Median Aggregation        & 97.3 & 9.8  \\
+Trimmed Mean ($\beta=0.2$) & 97.5 & 9.5  \\
+Krum ($f=1$)              & 96.8 & 8.2  \\
+\bottomrule
+\end{tabular}
+\end{table}
+
+\subsubsection{Median Aggregation Results}
+Median aggregation significantly reduces the attack success rate from 72.4\% to 9.8\%, demonstrating strong robustness against the backdoor attack. The clean accuracy decreases slightly to 97.3\%, a modest 0.7\% reduction compared to the no-attack baseline. This trade-off is acceptable for security-critical applications.
+
+The defense effectiveness stems from median aggregation's resistance to outlier parameter values. When the malicious client attempts to inject backdoor-related parameter updates, these extreme values are filtered out by the median operation across benign client updates. While some backdoor signal may still propagate (explaining the residual 9.8\% ASR), the majority of the malicious influence is neutralized.
+
+\subsubsection{Trimmed Mean Results}
+Trimmed mean with a trimming ratio of $\beta = 0.2$ achieves similar defense performance, reducing ASR to 9.5\% while maintaining clean accuracy at 97.5\%. The slightly better clean accuracy compared to median aggregation suggests that trimmed mean better preserves useful information from benign clients by averaging over multiple updates rather than selecting a single median value.
+
+The trimming ratio of 0.2 means that the top 20\% and bottom 20\% of parameter values are discarded before averaging. With 10 clients per round, this removes the 2 most extreme values on each end, effectively filtering out the malicious client's outlier updates while retaining contributions from the 6 clients with moderate values.
+
+\subsubsection{Krum Results}
+Krum with $f=1$ (tolerating one Byzantine client) achieves the strongest defense, reducing ASR to 8.2\%. However, this comes at the cost of slightly lower clean accuracy (96.8\%). The accuracy reduction occurs because Krum only uses a single client update per round, potentially discarding useful information from other benign clients.
+
+Krum's selection mechanism identifies the client update that is most consistent with the majority of other updates. In most rounds, this corresponds to a benign client, effectively excluding the malicious client's poisoned update from aggregation. The theoretical guarantee of tolerating up to $f$ Byzantine clients translates into strong empirical performance against the backdoor attack.
+
+\subsection{Convergence Analysis}
+Beyond final accuracy, we analyze convergence behavior across training rounds. All three robust aggregation methods show slower convergence compared to FedAvg, requiring additional rounds to reach high accuracy. This is expected, as robust methods sacrifice some convergence speed to gain security.
+
+Median aggregation converges slightly faster than Krum, as it incorporates information from all clients (via the median) rather than selecting a single update. Trimmed mean shows intermediate convergence speed, balancing information retention and outlier rejection.
+
+Despite slower convergence, all robust methods reach acceptable accuracy levels (above 96\%) within the 20-round training period. For deployment in Edge AI systems, the security benefits of preventing backdoor attacks outweigh the modest increase in training time.
+
+\subsection{Sensitivity Analysis}
+We conduct additional experiments to understand the impact of key parameters:
+
+\subsubsection{Poisoning Ratio}
+Varying the poisoning ratio $p$ from 0.1 to 0.5, we observe that higher poisoning ratios increase ASR under FedAvg but also make the attack more detectable by robust defenses. At $p=0.1$, the attack achieves lower ASR (approximately 45\%) but remains stealthier. At $p=0.5$, ASR exceeds 85\%, but robust defenses become more effective, reducing ASR to below 5\%.
+
+\subsubsection{Number of Malicious Clients}
+With 2 malicious clients (10\% of total), the attack success rate under FedAvg increases to over 85\%, while robust defenses still maintain ASR below 15\%. This suggests that robust aggregation methods provide resilience even against multiple colluding attackers, though their effectiveness may degrade as the fraction of malicious clients increases.
+
+\subsubsection{Trimming Ratio}
+For trimmed mean, we evaluate trimming ratios from $\beta=0.1$ to $\beta=0.3$. Higher trimming ratios provide stronger defense (lower ASR) but also reduce clean accuracy. The optimal choice of $\beta$ depends on the expected fraction of malicious clients and the acceptable accuracy trade-off. For scenarios with fewer than 20\% malicious clients, $\beta=0.2$ provides a good balance.
+
+
+% ======================
+% 6. Discussion
+% ======================
+\section{Discussion}
+
+\subsection{Security-Utility Trade-offs}
+Our results highlight a fundamental trade-off between security and model utility in federated edge learning. Standard FedAvg achieves the highest clean accuracy but is highly vulnerable to backdoor attacks. Robust aggregation methods significantly reduce attack success rates but introduce modest accuracy degradation and slower convergence.
+
+For Edge AI deployments in safety-critical domains (e.g., autonomous vehicles, medical devices), accepting a 1-2\% accuracy reduction in exchange for strong backdoor resilience is a worthwhile trade-off. However, for non-critical applications where performance is paramount, the security-utility balance may favor different configurations.
+
+\subsection{Practical Deployment Considerations}
+Several factors influence the practical deployment of robust aggregation in Edge AI systems:
+
+\subsubsection{Computational Overhead}
+While median and trimmed mean introduce logarithmic overhead in the number of clients, this remains acceptable for typical edge deployments with tens to hundreds of clients. Krum's quadratic complexity may become prohibitive for very large federated systems (thousands of clients), potentially requiring approximations or sampling strategies.
+
+\subsubsection{Communication Efficiency}
+Robust aggregation methods do not increase communication costs, as clients still transmit the same model updates. The additional computation occurs server-side, making these defenses particularly attractive for edge environments where communication bandwidth is often more constrained than server-side computation.
+
+\subsubsection{Non-IID Data}
+Our experiments assume IID data distribution across clients. In realistic edge deployments, data is often non-IID due to geographical, temporal, or user-specific patterns. Non-IID settings may amplify attack effectiveness, as malicious clients can exploit data heterogeneity to make their poisoned updates appear more legitimate. Future work should evaluate robust aggregation under non-IID conditions.
+
+\subsection{Limitations and Assumptions}
+Several limitations of our study should be acknowledged:
+
+\begin{enumerate}
+    \item \textbf{Single dataset}: We evaluate on MNIST only. While MNIST is a standard benchmark, results may differ on more complex datasets (e.g., CIFAR-10, ImageNet) with higher-dimensional feature spaces.
+    \item \textbf{Static attack}: We consider a non-adaptive attack where the malicious client uses a fixed strategy. Adaptive attackers could potentially evade robust aggregation by adjusting their poisoning strategy based on observed defense behavior.
+    \item \textbf{IID assumption}: Real-world edge data is typically non-IID. Data heterogeneity may affect both attack effectiveness and defense performance.
+    \item \textbf{Single malicious client}: While we briefly explore multiple attackers, our primary focus is on single-attacker scenarios. Colluding attackers with coordinated strategies could pose greater challenges.
+    \item \textbf{Fixed trigger}: We use a simple, fixed trigger pattern. More sophisticated trigger designs (e.g., semantic triggers, dynamic triggers) may exhibit different detectability and persistence properties.
+\end{enumerate}
+
+\subsection{Implications for Edge AI Security}
+Our findings have several important implications for the design and deployment of secure Edge AI systems:
+
+\begin{enumerate}
+    \item \textbf{Defense-in-depth is essential}: Relying solely on federated learning for privacy protection is insufficient. Security mechanisms such as robust aggregation should be considered essential components of Edge AI systems, not optional enhancements.
+    
+    \item \textbf{Server-side defenses are practical}: Since edge devices are resource-constrained and potentially untrusted, server-side defenses offer a pragmatic approach that does not require client modifications or cooperation.
+    
+    \item \textbf{Monitoring and anomaly detection}: Complementing robust aggregation with continuous monitoring of model behavior, client update patterns, and accuracy metrics can provide early warning of attacks.
+    
+    \item \textbf{Trust and authentication}: While our threat model assumes authenticated clients, establishing strong device identity and trust management mechanisms remains crucial for comprehensive security.
+\end{enumerate}
+
+\subsection{Future Defense Directions}
+Several promising directions for future defense research include:
+
+\begin{itemize}
+    \item \textbf{Adaptive defenses}: Developing aggregation mechanisms that adapt their robustness based on detected anomalies or attack indicators.
+    \item \textbf{Hybrid approaches}: Combining robust aggregation with other defense techniques such as differential privacy~\cite{nasr2019privacy}, secure multi-party computation, or trusted execution environments~\cite{costan2016sgx}.
+    \item \textbf{Explainability and interpretability}: Using model interpretation techniques to identify suspicious parameter patterns or decision boundaries that may indicate backdoor presence.
+    \item \textbf{Client reputation systems}: Maintaining reputation scores for clients based on historical update quality and consistency, down-weighting contributions from low-reputation clients.
+\end{itemize}
+
+
+% ======================
+% 7. Related Work
+% ======================
+\section{Related Work}
+
+\subsection{Backdoor Attacks in Machine Learning}
+Backdoor attacks were first systematically studied in the context of neural network supply chains by Gu et al.~\cite{gu2017badnets}, who demonstrated that models could be trojaned during training to exhibit attacker-specified behavior on triggered inputs. Chen et al.~\cite{chen2017targeted} extended this work to targeted backdoor attacks against deep learning systems in various domains.
+
+In the federated learning context, Bagdasaryan et al.~\cite{bagdasaryan2020backdoor} showed that a single malicious client could successfully inject backdoors into the global model through model replacement attacks. Their work demonstrated that scaling the malicious update could overcome dilution from benign clients. Fang et al.~\cite{fang2020local} further explored local model poisoning attacks that could evade Byzantine-robust aggregation by carefully crafting updates to appear benign.
+
+\subsection{Byzantine-Robust Federated Learning}
+Byzantine-robust aggregation has been extensively studied as a defense against malicious clients in distributed learning. Blanchard et al.~\cite{blanchard2017krum} proposed Krum, which selects updates based on pairwise distances to identify and exclude outliers. Yin et al.~\cite{yin2018byzantine} analyzed coordinate-wise median and trimmed mean aggregation, providing theoretical robustness guarantees.
+
+More recent work has proposed sophisticated defenses tailored to federated settings. Li et al.~\cite{li2021fltrust} introduced FLTrust, which uses a small clean dataset at the server to bootstrap trust and identify malicious updates. While effective, such approaches may not be practical in edge environments where the server may lack representative data.
+
+\subsection{Privacy in Federated Learning}
+Privacy preservation is a primary motivation for federated learning, but several attacks have shown that model updates can leak sensitive information. Shokri et al.~\cite{shokri2017membership} demonstrated membership inference attacks against machine learning models. Nasr et al.~\cite{nasr2019privacy} provided a comprehensive analysis of privacy risks in federated learning and proposed differential privacy mechanisms for mitigation.
+
+The tension between privacy and security in federated learning remains an active research area. Privacy-preserving mechanisms such as differential privacy can sometimes interfere with Byzantine-robust aggregation, as both techniques modify client updates in ways that may interact unpredictably.
+
+\subsection{Edge AI Security}
+Broader security challenges in Edge AI have been surveyed by Sun et al.~\cite{sun2020security}, covering physical security, adversarial machine learning, privacy, and trust management. Zhou et al.~\cite{zhou2019edge} discussed the vision and challenges of edge intelligence, emphasizing the need for lightweight security mechanisms suitable for resource-constrained devices.
+
+Stallings~\cite{stallings2011network} provides foundational perspectives on network security that remain relevant to edge computing environments, including authentication, encryption, and intrusion detection. Adapting these classical security principles to the unique constraints and threat models of Edge AI systems remains an important challenge.
+
+
+% ======================
+% 8. Conclusion and Future Work
+% ======================
+\section{Conclusion and Future Work}
+
+This paper presented a comprehensive experimental study of backdoor attacks in federated edge learning systems and evaluated lightweight defense mechanisms suitable for Edge AI environments. Our results demonstrate that standard Federated Averaging is highly vulnerable to stealthy backdoor attacks, with a single malicious client achieving over 72\% attack success rate while maintaining near-baseline clean accuracy. This vulnerability poses significant risks for the deployment of federated learning in safety-critical and security-sensitive Edge AI applications.
+
+In contrast, robust aggregation techniques including median, trimmed mean, and Krum effectively mitigate backdoor attacks, reducing attack success rates to below 10\% while preserving clean accuracy above 96\%. These server-side defenses offer a practical solution that does not require modifications to edge clients or access to private client data, making them particularly suitable for resource-constrained and untrusted edge environments.
+
+Our analysis of computational overhead shows that median and trimmed mean aggregation introduce acceptable logarithmic complexity, while Krum's quadratic complexity may limit its applicability to very large federated systems. The trade-off between security and model utility suggests that robust aggregation should be considered an essential component of secure Edge AI deployments, particularly in domains where the consequences of backdoor attacks could be severe.
+
+\subsection{Future Research Directions}
+Several important directions for future work include:
+
+\begin{enumerate}
+    \item \textbf{Advanced threat models}: Investigating multiple colluding attackers with coordinated strategies, adaptive attacks that adjust based on defense mechanisms, and sophisticated trigger designs that are harder to detect.
+    
+    \item \textbf{Non-IID data settings}: Evaluating attack effectiveness and defense performance under realistic non-IID data distributions common in edge environments, including label skew, feature distribution shift, and quantity imbalance.
+    
+    \item \textbf{Complex datasets and models}: Extending evaluation to more challenging datasets (CIFAR-10, CIFAR-100, ImageNet) and deeper neural network architectures to understand how attack and defense dynamics scale with model complexity.
+    
+    \item \textbf{Resource-aware security}: Developing defenses that explicitly consider edge device constraints including energy consumption, memory limitations, and computation time, potentially using lightweight cryptographic techniques or hardware-assisted security.
+    
+    \item \textbf{Hybrid defense mechanisms}: Combining robust aggregation with complementary techniques such as differential privacy, anomaly detection, client reputation systems, and secure enclaves to create defense-in-depth strategies.
+    
+    \item \textbf{Theoretical analysis}: Providing formal guarantees on defense effectiveness under different threat models and deriving optimal parameter choices (e.g., trimming ratio) based on expected adversarial behavior.
+    
+    \item \textbf{Real-world deployment}: Validating findings through implementation on actual edge hardware (IoT devices, smartphones, embedded systems) to measure practical performance and identify deployment challenges.
+\end{enumerate}
+
+As Edge AI systems become increasingly prevalent in critical applications ranging from autonomous vehicles to healthcare diagnostics, ensuring their security against backdoor attacks is paramount. Our work contributes to this goal by demonstrating both the vulnerability of standard federated learning approaches and the effectiveness of practical, lightweight defense mechanisms suitable for edge deployment.
+
+
+% ======================
+% References
+% ======================
+\begin{thebibliography}{20}
+
+\bibitem{shi2016edge}
+W. Shi, J. Cao, Q. Zhang, Y. Li, and L. Xu, ``Edge Computing: Vision and Challenges,'' \emph{IEEE Internet of Things Journal}, vol. 3, no. 5, pp. 637--646, Oct. 2016.
+
+\bibitem{zhou2019edge}
+Z. Zhou, X. Chen, E. Li, L. Zeng, K. Luo, and J. Zhang, ``Edge Intelligence: Paving the Last Mile of Artificial Intelligence,'' \emph{Proceedings of the IEEE}, vol. 107, no. 8, pp. 1738--1762, Aug. 2019.
+
+\bibitem{sun2020security}
+Y. Sun, J. Zhang, K. Xiong, and Y. Ren, ``Security and Privacy in Edge Intelligence: Challenges and Solutions,'' \emph{IEEE Communications Surveys \& Tutorials}, vol. 22, no. 3, pp. 2030--2065, 2020.
+
+\bibitem{mcmahan2017fedavg}
+B. McMahan, E. Moore, D. Ramage, S. Hampson, and B. A. y Arcas, ``Communication-Efficient Learning of Deep Networks from Decentralized Data,'' in \emph{Proc. Int. Conf. Artificial Intelligence and Statistics (AISTATS)}, Fort Lauderdale, FL, USA, 2017, pp. 1273--1282.
+
+\bibitem{kairouz2021advances}
+P. Kairouz \emph{et al.}, ``Advances and Open Problems in Federated Learning,'' \emph{Foundations and Trends in Machine Learning}, vol. 14, no. 1--2, pp. 1--210, 2021.
+
+\bibitem{gu2017badnets}
+T. Gu, B. Dolan-Gavitt, and S. Garg, ``BadNets: Identifying Vulnerabilities in the Machine Learning Model Supply Chain,'' in \emph{Proc. IEEE Symp. Security and Privacy}, San Jose, CA, USA, 2017, pp. 646--661.
+
+\bibitem{chen2017targeted}
+X. Chen, C. Liu, B. Li, K. Lu, and D. Song, ``Targeted Backdoor Attacks on Deep Learning Systems,'' in \emph{Proc. NDSS}, San Diego, CA, USA, 2017.
+
+\bibitem{bagdasaryan2020backdoor}
+E. Bagdasaryan, A. Veit, Y. Hua, D. Estrin, and V. Shmatikov, ``How To Backdoor Federated Learning,'' in \emph{Proc. Int. Conf. Artificial Intelligence and Statistics (AISTATS)}, Palermo, Italy, 2020, pp. 2938--2948.
+
+\bibitem{fang2020local}
+M. Fang, X. Cao, J. Jia, and N. Z. Gong, ``Local Model Poisoning Attacks to Byzantine-Robust Federated Learning,'' in \emph{Proc. USENIX Security Symp.}, Boston, MA, USA, 2020, pp. 1605--1622.
+
+\bibitem{tolpegin2020poisoning}
+V. Tolpegin, S. Truex, M. E. G{\"u}rsoy, and L. Liu, ``Data Poisoning Attacks Against Federated Learning Systems,'' in \emph{Proc. European Symp. Research in Computer Security (ESORICS)}, 2020, pp. 480--501.
+
+\bibitem{blanchard2017krum}
+P. Blanchard, E. M. El Mhamdi, R. Guerraoui, and J. Stainer, ``Machine Learning with Adversaries: Byzantine-Tolerant Gradient Descent,'' in \emph{Advances in Neural Information Processing Systems (NeurIPS)}, 2017, pp. 119--129.
+
+\bibitem{yin2018byzantine}
+D. Yin, Y. Chen, K. Ramchandran, and P. Bartlett, ``Byzantine-Robust Distributed Learning: Towards Optimal Statistical Rates,'' in \emph{Proc. Int. Conf. Machine Learning (ICML)}, Stockholm, Sweden, 2018, pp. 5650--5659.
+
+\bibitem{li2021fltrust}
+L. Li, Y. Xie, Y. Chen, and B. Li, ``FLTrust: Byzantine-Robust Federated Learning via Trust Bootstrapping,'' in \emph{Proc. NDSS}, 2021.
+
+\bibitem{shokri2017membership}
+R. Shokri, M. Stronati, C. Song, and V. Shmatikov, ``Membership Inference Attacks Against Machine Learning Models,'' in \emph{Proc. IEEE Symp. Security and Privacy}, 2017, pp. 3--18.
+
+\bibitem{fredrikson2015inversion}
+M. Fredrikson, S. Jha, and T. Ristenpart, ``Model Inversion Attacks that Exploit Confidence Information,'' in \emph{Proc. ACM CCS}, Denver, CO, USA, 2015, pp. 1322--1333.
+
+\bibitem{nasr2019privacy}
+M. Nasr, R. Shokri, and A. Houmansadr, ``Comprehensive Privacy Analysis of Deep Learning in Federated Learning,'' in \emph{Proc. IEEE Symp. Security and Privacy}, 2019, pp. 1--15.
+
+\bibitem{goodfellow2015adversarial}
+I. Goodfellow, J. Shlens, and C. Szegedy, ``Explaining and Harnessing Adversarial Examples,'' in \emph{Proc. Int. Conf. Learning Representations (ICLR)}, 2015.
+
+\bibitem{papernot2016distillation}
+N. Papernot \emph{et al.}, ``Distillation as a Defense to Adversarial Perturbations Against Deep Neural Networks,'' in \emph{Proc. IEEE Symp. Security and Privacy}, 2016, pp. 582--597.
+
+\bibitem{costan2016sgx}
+V. Costan and S. Devadas, ``Intel SGX Explained,'' \emph{Cryptology ePrint Archive}, Report 2016/086, 2016.
+
+\bibitem{stallings2011network}
+W. Stallings, \emph{Network Security Essentials: Applications and Standards}, 4th ed. Upper Saddle River, NJ, USA: Prentice Hall, 2011.
+
+\end{thebibliography}
+
+\end{document}

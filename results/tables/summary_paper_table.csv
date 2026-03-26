@@ -1,0 +1,6 @@
+run_name,attack,defense,num_malicious,poison_frac,trim_ratio,f_byzantine,iid,final_clean_acc,final_asr,rounds,seed
+mnist_none_mal0_fedavg_r2_c20_k10_iid,none,fedavg,0,0.3,,,True,0.9731,0.0,2,42
+mnist_backdoor_mal1_fedavg_r2_c20_k10_iid,backdoor,fedavg,1,0.3,,,True,0.9734,0.1013,2,42
+mnist_backdoor_mal1_median_r2_c20_k10_iid,backdoor,median,1,0.3,,,True,0.9746,0.0994,2,42
+mnist_backdoor_mal1_trimmed_mean_r2_c20_k10_iid,backdoor,trimmed_mean,1,0.3,0.2,,True,0.9742,0.0992,2,42
+mnist_backdoor_mal1_krum_r2_c20_k10_iid,backdoor,krum,1,0.3,,1.0,True,0.9466,0.0961,2,42

@@ -1,12 +1,20 @@
 import argparse
 import random
 from pathlib import Path
+from typing import List, Optional, Tuple
+
 import numpy as np
 import pandas as pd
 import torch
 
 from config import Config
-from datasets.mnist import load_mnist, split_clients_iid, make_loader, make_test_loader
+from datasets.mnist import (
+    load_mnist,
+    split_clients_iid,
+    split_clients_noniid,
+    make_loader,
+    make_test_loader,
+)
 from models.cnn import SmallCNN
 from clients.clients import FLClient
 from attacks.backdoor import add_trigger
@@ -25,11 +33,12 @@ def set_seed(seed: int):
 def parse_args():
     p = argparse.ArgumentParser()
     p.add_argument("--device", default="cpu")
+    p.add_argument("--seed", type=int, default=42, help="Random seed for reproducibility")
     p.add_argument("--rounds", type=int, default=20)
     p.add_argument("--num_clients", type=int, default=20)
     p.add_argument("--clients_per_round", type=int, default=10)
-    p.add_argument("--local_epochs", type=int, default=1)
-    p.add_argument("--batch_size", type=int, default=64)
+    p.add_argument("--local_epochs", type=int, default=5, help="Paper uses 5; use 1 for quick runs")
+    p.add_argument("--batch_size", type=int, default=32, help="Paper uses 32")
     p.add_argument("--lr", type=float, default=0.01)
     p.add_argument("--momentum", type=float, default=0.9)
 
@@ -43,6 +52,10 @@ def parse_args():
     p.add_argument("--defense", choices=["fedavg", "median", "trimmed_mean", "krum"], default="fedavg")
     p.add_argument("--trim_ratio", type=float, default=0.2)
     p.add_argument("--f_byzantine", type=int, default=1)
+
+    p.add_argument("--iid", action="store_true", default=True, help="IID data partition (default)")
+    p.add_argument("--noniid", action="store_false", dest="iid", help="Non-IID (label-skew) partition")
+    p.add_argument("--noniid_shards", type=int, default=2, help="Shards per client for non-IID")
 
     p.add_argument("--out_dir", default="results")
     return p.parse_args()
@@ -58,55 +71,56 @@ def pick_defense(cfg: Config):
         return lambda updates: krum_aggregate(updates, f_byzantine=cfg.f_byzantine)
     raise ValueError("Unknown defense")
 
-def main():
-    args = parse_args()
-    cfg = Config(
-        device=args.device,
-        rounds=args.rounds,
-        num_clients=args.num_clients,
-        clients_per_round=args.clients_per_round,
-        local_epochs=args.local_epochs,
-        batch_size=args.batch_size,
-        lr=args.lr,
-        momentum=args.momentum,
-        attack=args.attack,
-        num_malicious=args.num_malicious,
-        poison_frac=args.poison_frac,
-        target_label=args.target_label,
-        trigger_size=args.trigger_size,
-        trigger_value=args.trigger_value,
-        defense=args.defense,
-        trim_ratio=args.trim_ratio,
-        f_byzantine=args.f_byzantine,
-        out_dir=args.out_dir,
-    )
 
+def run_one(
+    cfg: Config,
+    save_csv_plot: bool = True,
+    quiet: bool = False,
+) -> Tuple[pd.DataFrame, str]:
+    """
+    Run one FL experiment with the given config. Returns (history DataFrame, run_name).
+    """
     set_seed(cfg.seed)
     cfg.results_dir()
 
-    train_ds, test_ds = load_mnist("data")
+    train_ds, test_ds = load_mnist(cfg.data_dir)
     test_loader = make_test_loader(test_ds, batch_size=256)
 
-    client_indices = split_clients_iid(train_ds, cfg.num_clients)
+    if cfg.iid:
+        client_indices = split_clients_iid(train_ds, cfg.num_clients, seed=cfg.seed)
+    else:
+        client_indices = split_clients_noniid(
+            train_ds,
+            cfg.num_clients,
+            shards_per_client=cfg.non_iid_shards_per_client,
+            seed=cfg.seed,
+        )
 
-    # Create clients; first num_malicious are malicious for simplicity
     clients = []
     for i in range(cfg.num_clients):
         loader = make_loader(train_ds, client_indices[i], cfg.batch_size, shuffle=True)
-        malicious = (i < cfg.num_malicious)
+        malicious = i < cfg.num_malicious
         clients.append(FLClient(i, loader, device=cfg.device, malicious=malicious))
 
     global_model = SmallCNN()
-
     agg_fn = pick_defense(cfg)
 
-    run_name = f"mnist_{cfg.attack}_mal{cfg.num_malicious}_{cfg.defense}_r{cfg.rounds}_c{cfg.num_clients}_k{cfg.clients_per_round}"
-    csv_path = str(Path(cfg.out_dir) / "tables" / f"{run_name}.csv")
-    fig_path = str(Path(cfg.out_dir) / "figures" / f"{run_name}.png")
+    dist_suffix = "iid" if cfg.iid else "noniid"
+    run_name = (
+        f"mnist_{cfg.attack}_mal{cfg.num_malicious}_{cfg.defense}_r{cfg.rounds}_c{cfg.num_clients}_k{cfg.clients_per_round}_{dist_suffix}"
+    )
+    if cfg.seed != 42:
+        run_name += f"_s{cfg.seed}"
+    if cfg.defense == "trimmed_mean" and cfg.trim_ratio != 0.2:
+        run_name += f"_trim{cfg.trim_ratio}"
+    if cfg.attack == "backdoor" and cfg.poison_frac != 0.3:
+        run_name += f"_p{cfg.poison_frac}"
 
     rows = []
     for r in range(1, cfg.rounds + 1):
-        selected = np.random.choice(cfg.num_clients, size=cfg.clients_per_round, replace=False).tolist()
+        selected = np.random.choice(
+            cfg.num_clients, size=cfg.clients_per_round, replace=False
+        ).tolist()
 
         updates = []
         for cid in selected:
@@ -135,17 +149,55 @@ def main():
                 global_model,
                 test_loader,
                 cfg.device,
-                add_trigger_fn=lambda x: add_trigger(x, cfg.trigger_size, cfg.trigger_value),
+                add_trigger_fn=lambda x: add_trigger(
+                    x, cfg.trigger_size, cfg.trigger_value
+                ),
                 target_label=cfg.target_label,
             )
 
         rows.append({"round": r, "clean_acc": clean_acc, "asr": asr})
-        print(f"[Round {r:03d}] CleanAcc={clean_acc:.4f}  ASR={asr:.4f}")
+        if not quiet:
+            print(f"[Round {r:03d}] CleanAcc={clean_acc:.4f}  ASR={asr:.4f}")
 
-    pd.DataFrame(rows).to_csv(csv_path, index=False)
-    save_plot(csv_path, fig_path)
-    print(f"\nSaved CSV: {csv_path}")
-    print(f"Saved Plot: {fig_path}")
+    df = pd.DataFrame(rows)
+    if save_csv_plot:
+        csv_path = str(Path(cfg.out_dir) / "tables" / f"{run_name}.csv")
+        fig_path = str(Path(cfg.out_dir) / "figures" / f"{run_name}.png")
+        df.to_csv(csv_path, index=False)
+        save_plot(csv_path, fig_path)
+        if not quiet:
+            print(f"\nSaved CSV: {csv_path}")
+            print(f"Saved Plot: {fig_path}")
+    return df, run_name
+
+
+def main():
+    args = parse_args()
+    cfg = Config(
+        seed=args.seed,
+        device=args.device,
+        rounds=args.rounds,
+        num_clients=args.num_clients,
+        clients_per_round=args.clients_per_round,
+        local_epochs=args.local_epochs,
+        batch_size=args.batch_size,
+        lr=args.lr,
+        momentum=args.momentum,
+        attack=args.attack,
+        num_malicious=args.num_malicious,
+        poison_frac=args.poison_frac,
+        target_label=args.target_label,
+        trigger_size=args.trigger_size,
+        trigger_value=args.trigger_value,
+        defense=args.defense,
+        trim_ratio=args.trim_ratio,
+        f_byzantine=args.f_byzantine,
+        out_dir=args.out_dir,
+        iid=args.iid,
+        non_iid_shards_per_client=args.noniid_shards,
+    )
+    run_one(cfg, save_csv_plot=True, quiet=False)
+
 
 if __name__ == "__main__":
     main()

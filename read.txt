@@ -1,0 +1,77 @@
+Summary of what was added so the project matches the paper and is easier to experiment with:
+
+---
+
+## 1. **Non-IID data** (`src/datasets/mnist.py`)
+
+- **`split_clients_noniid(train_ds, num_clients, shards_per_client=2, seed=42)`**  
+  Pathological non-IID: data is split by label into shards; each client gets `shards_per_client` shards, so each client sees only a subset of classes (as in the FedAvg/paper setting).
+- **`split_clients_iid(..., seed=42)`**  
+  Now takes a `seed` for reproducibility.
+
+---
+
+## 2. **Config and CLI** (`src/config.py`, `src/main.py`)
+
+- **Config:** `data_dir`, `non_iid_shards_per_client` (for non-IID).
+- **CLI:**  
+  - `--seed` (default 42).  
+  - `--iid` / `--noniid` and `--noniid_shards` (default 2).  
+  - **Paper-like defaults:** `--local_epochs 5`, `--batch_size 32` (paper Section 5).
+- **`run_one(cfg, save_csv_plot=True, quiet=False)`**  
+  Single-experiment function returning `(history DataFrame, run_name)` so it can be reused by the batch runner.
+- **Run names**  
+  Include `_noniid` when not IID, `_s{seed}` when seed ≠ 42, and optional `_trim*` / `_p*` when non-default.
+
+---
+
+## 3. **Batch experiment runner** (`src/run_experiments.py`)
+
+Run from project root:
+
+```bash
+python -m src.run_experiments --sweep paper_table
+```
+
+**Sweeps:**
+
+| Sweep            | What it runs |
+|------------------|--------------|
+| `paper_table`    | Replicate paper Table 1: no attack + FedAvg, backdoor + FedAvg / Median / Trimmed Mean / Krum (5 runs). |
+| `poison_ratio`   | Poison fractions 0.1–0.5 with FedAvg and Median (10 runs). |
+| `num_malicious`  | 1 vs 2 malicious clients with FedAvg and Median (4 runs). |
+| `trim_ratio`     | Trimmed mean with β = 0.1, 0.2, 0.3 (3 runs). |
+| `defenses`       | All four defenses under backdoor (4 runs). |
+| `iid_vs_noniid`  | IID vs non-IID for FedAvg and Median (4 runs). |
+| `full`           | All of the above (larger set of runs). |
+
+**Options:**
+
+- `--rounds 10` — fewer rounds for quick checks.  
+- `--save_per_run` — save CSV and plot for each run.  
+- `--verbose` — print per-round metrics.  
+- `--out_dir`, `--seed` — output directory and random seed.
+
+**Output:**  
+`results/tables/summary_<sweep>.csv` with columns such as `attack`, `defense`, `num_malicious`, `poison_frac`, `final_clean_acc`, `final_asr`, plus a short summary printed at the end.
+
+---
+
+## 4. **README**
+
+- Repository structure updated to include `run_experiments.py` and non-IID in `mnist.py`.
+- **Command-line arguments** table updated with `--seed`, `--iid`, `--noniid`, `--noniid_shards`, and paper defaults for `--local_epochs` and `--batch_size`.
+- **Batch experiments** section added with sweep list and usage examples.
+- Single-run non-IID example:  
+  `python -m src.main --attack backdoor --defense fedavg --noniid --noniid_shards 2`
+
+---
+
+## 5. **Quick runs**
+
+- Single run (e.g. for debugging):  
+  `python -m src.main --rounds 5 --local_epochs 1 --attack backdoor --defense median`
+- Sweep with shorter runs:  
+  `python -m src.run_experiments --sweep paper_table --rounds 5`
+
+You can now reproduce the paper’s setup (IID, 20 rounds, 5 local epochs, batch size 32), run sensitivity analyses (poison ratio, number of malicious clients, trim ratio), and compare IID vs non-IID via the batch runner and the new CLI options.
