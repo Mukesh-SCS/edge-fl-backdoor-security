@@ -19,7 +19,17 @@ def poison_batch(x, y, poison_frac: float, target_label: int, trigger_size: int,
     k = int(round(b * poison_frac))
     if k <= 0:
         return x, y
-    idx = torch.randperm(b)[:k]
+
+    # Prefer poisoning only non-target examples so the number of relabeled
+    # samples matches the configured poison fraction.
+    candidate_idx = torch.where(y != target_label)[0]
+    if candidate_idx.numel() == 0:
+        return x, y
+
+    k = min(k, candidate_idx.numel())
+    perm = torch.randperm(candidate_idx.numel(), device=candidate_idx.device)[:k]
+    idx = candidate_idx[perm]
+
     x_poison = x.clone()
     y_poison = y.clone()
     x_poison[idx] = add_trigger(x_poison[idx], trigger_size, trigger_value)

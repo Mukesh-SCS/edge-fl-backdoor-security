@@ -1,6 +1,6 @@
-run_name,attack,defense,num_malicious,poison_frac,trim_ratio,f_byzantine,iid,final_clean_acc,final_asr,rounds,seed
-mnist_none_mal0_fedavg_r2_c20_k10_iid,none,fedavg,0,0.3,,,True,0.9731,0.0,2,42
-mnist_backdoor_mal1_fedavg_r2_c20_k10_iid,backdoor,fedavg,1,0.3,,,True,0.9734,0.1013,2,42
-mnist_backdoor_mal1_median_r2_c20_k10_iid,backdoor,median,1,0.3,,,True,0.9746,0.0994,2,42
-mnist_backdoor_mal1_trimmed_mean_r2_c20_k10_iid,backdoor,trimmed_mean,1,0.3,0.2,,True,0.9742,0.0992,2,42
-mnist_backdoor_mal1_krum_r2_c20_k10_iid,backdoor,krum,1,0.3,,1.0,True,0.9466,0.0961,2,42
+run_name,attack,defense,num_malicious,poison_frac,trim_ratio,f_byzantine,iid,final_clean_acc,final_asr,best_clean_acc,best_asr,rounds,seed
+mnist_none_mal0_fedavg_r3_c20_k10_iid,none,fedavg,0,0.3,,,True,0.9845,0.0,0.9845,0.0,3,42
+mnist_backdoor_mal1_fedavg_r3_c20_k10_iid,backdoor,fedavg,1,0.3,,,True,0.9818,0.004545454545454545,0.9818,0.004767184035476719,3,42
+mnist_backdoor_mal1_median_r3_c20_k10_iid,backdoor,median,1,0.3,,,True,0.9824,0.004323725055432373,0.9824,0.004878048780487805,3,42
+mnist_backdoor_mal1_trimmed_mean_r3_c20_k10_iid,backdoor,trimmed_mean,1,0.3,0.2,,True,0.9824,0.004101995565410199,0.9824,0.004434589800443459,3,42
+mnist_backdoor_mal1_krum_r3_c20_k10_iid,backdoor,krum,1,0.3,,1.0,True,0.9768,0.0028824833702882483,0.9768,0.008869179600886918,3,42
