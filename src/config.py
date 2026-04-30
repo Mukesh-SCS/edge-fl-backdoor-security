@@ -13,8 +13,8 @@ class Config:
     rounds: int = 20
     num_clients: int = 20
     clients_per_round: int = 10
-    local_epochs: int = 1
-    batch_size: int = 64
+    local_epochs: int = 5
+    batch_size: int = 32
     lr: float = 0.01
     momentum: float = 0.9
 

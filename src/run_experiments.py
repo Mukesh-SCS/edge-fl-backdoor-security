@@ -12,18 +12,12 @@ Run from project root:
 """
 
 import argparse
-import sys
 from pathlib import Path
-
-# Ensure src is on path so "python -m src.run_experiments" and main.py's imports work
-_srcdir = Path(__file__).resolve().parent
-if str(_srcdir) not in sys.path:
-    sys.path.insert(0, str(_srcdir))
 
 import pandas as pd
 
-from config import Config
-from main import run_one
+from .config import Config
+from .main import run_one
 
 
 def get_base_cfg(
@@ -157,6 +151,8 @@ def run_sweep(configs: list, save_per_run: bool = False, quiet: bool = True) -> 
             "iid": cfg.iid,
             "final_clean_acc": last["clean_acc"],
             "final_asr": last["asr"],
+            "best_clean_acc": df["clean_acc"].max(),
+            "best_asr": df["asr"].max(),
             "rounds": cfg.rounds,
             "seed": cfg.seed,
         })

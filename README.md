@@ -12,6 +12,27 @@ Edge AI systems often use **federated learning** to train models across many edg
 
 ---
 
+## 🎯 Interactive UI Demo (NEW!)
+
+**No command line needed!** Run the Streamlit web interface for easy interactive demonstrations:
+
+```bash
+streamlit run app.py
+```
+
+Then open your browser to `http://localhost:8501`
+
+### What You Can Do:
+✅ **Configure experiments interactively** - Adjust rounds, clients, attacks, and defenses with sliders  
+✅ **Run experiments with one click** - See results, metrics, and plots in real-time  
+✅ **Compare multiple configurations** - Side-by-side analysis of different defense strategies  
+✅ **Interactive visualizations** - Hover over plots to see exact values  
+✅ **Download results** - Export CSVs for further analysis  
+
+**Perfect for presentations and demos!** See [UI_DEMO.md](UI_DEMO.md) for detailed guide.
+
+---
+
 ## Features
 
 | Component | Description |
@@ -19,8 +40,9 @@ Edge AI systems often use **federated learning** to train models across many edg
 | **FL baseline** | Federated Averaging (FedAvg) |
 | **Attack** | Backdoor via trigger injection + target label (BadNets-style) |
 | **Defenses** | Median, Trimmed Mean, Krum (Byzantine-robust) |
-| **Metrics** | Clean accuracy, Attack Success Rate (ASR) on triggered inputs |
+| **Metrics** | Clean accuracy, Attack Success Rate (ASR) on triggered non-target inputs |
 | **Outputs** | CSV logs in `results/tables/`, plots in `results/figures/` |
+| **UI Demo** | Interactive Streamlit app for easy experimentation |
 
 ---
 
@@ -77,15 +99,53 @@ python -m venv .venv
 pip install -r requirements.txt
 ```
 
-**Run as a module** (required for correct imports):
+### Running the UI Demo (Recommended for Presentations)
 
 ```bash
-python -m src.main --attack none --defense fedavg
+# Ensure virtual environment is activated
+streamlit run app.py
+```
+
+The app will open automatically in your browser at `http://localhost:8501`
+
+**Features:**
+- Interactive parameter configuration
+- One-click experiment execution
+- Real-time visualization of results
+- Multi-experiment comparison
+- CSV export for results
+
+See [UI_DEMO.md](UI_DEMO.md) for detailed usage guide and demo scenarios.
+
+### Running from Command Line
+
+For batch experiments or scripting, use the command-line interface:
+
+```bash
+python -m src.main --attack backdoor --defense median --rounds 20
 ```
 
 ---
 
-## Quick Start
+## Testing
+
+From the project root, run the test suite with `pytest`:
+
+```bash
+# Windows
+.venv\Scripts\python.exe -m pytest -q
+
+# Linux/macOS
+python -m pytest -q
+```
+
+To run a single test file:
+
+```bash
+python -m pytest tests/test_defenses.py -v
+```
+
+---
 
 | Scenario | Command |
 |----------|---------|
@@ -107,6 +167,7 @@ python -m src.main --attack none --defense fedavg
 | `--clients_per_round` | 10 | Clients sampled per round |
 | `--local_epochs` | 5 | Local epochs per round (paper uses 5; use 1 for quick runs) |
 | `--batch_size` | 32 | Local batch size (paper uses 32) |
+| `--device` | auto | `auto`, `cpu`, or `cuda` |
 | `--lr` | 0.01 | Learning rate (SGD) |
 | `--attack` | none | `none` or `backdoor` |
 | `--num_malicious` | 1 | Number of malicious clients (first N) |
@@ -177,7 +238,7 @@ python -m src.main --attack backdoor --defense fedavg --noniid --noniid_shards 2
 ## Methodology (code + paper)
 
 - **Data**: MNIST, IID partition across clients.
-- **Model**: Lightweight CNN (`SmallCNN`: 2 conv + 2 FC), ~430K params, suitable for edge.
+- **Model**: Lightweight CNN (`SmallCNN`: 2 conv + 2 FC) matching the paper architecture: Conv(32, 5x5) -> Conv(64, 5x5) -> FC(512) -> FC(10).
 - **Trigger**: \(4\times4\) square, bottom-right corner, value 1.0.
 - **Poisoning**: Malicious client poisons a fraction `poison_frac` of each batch (trigger + relabel to `target_label`).
 - **Aggregation**: FedAvg (weighted average), or robust: coordinate-wise median, trimmed mean, or Krum (single-update selection by distance score).
@@ -188,7 +249,8 @@ python -m src.main --attack backdoor --defense fedavg --noniid --noniid_shards 2
 
 After each run:
 
-- **`results/tables/<run_name>.csv`**: Per-round `round`, `clean_acc`, `asr`.
+- **`results/tables/<run_name>.csv`**: Per-round `round`, `clean_acc`, `asr`, selected client IDs, and malicious-client count.
+  ASR is measured on triggered samples whose original label is not already the attack target, which avoids artificially inflated success rates.
 - **`results/figures/<run_name>.png`**: Plot of Clean Accuracy and ASR vs round.
 
 Run name format: `mnist_{attack}_mal{num_malicious}_{defense}_r{rounds}_c{num_clients}_k{clients_per_round}`.
