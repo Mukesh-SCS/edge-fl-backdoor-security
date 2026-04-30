@@ -264,9 +264,50 @@ In practice, the aggregation server is typically more computationally capable th
 % ======================
 % 5. Experimental Evaluation
 % ======================
-\section{Experimental Evaluation}
+\section{Implementation and Demonstration}
 
-\subsection{Experimental Setup}
+This paper is accompanied by a complete open-source implementation in PyTorch with an interactive web-based demonstration interface. The implementation is organized as follows:
+
+\subsection{Core Components}
+
+The codebase includes modular implementations of:
+
+\begin{itemize}
+    \item \textbf{Federated Learning Framework}: Configurable FL training loop supporting both IID and non-IID data distributions, with client-side training and server-side aggregation.
+    \item \textbf{Backdoor Attack}: BadNets-style trigger injection with configurable trigger pattern, poison ratio, and target label.
+    \item \textbf{Defense Mechanisms}: Four aggregation strategies (FedAvg, Median, Trimmed Mean, Krum) implemented with unified interface.
+    \item \textbf{Evaluation Metrics}: Clean accuracy and Attack Success Rate (ASR) computation with per-round logging.
+\end{itemize}
+
+\subsection{Interactive UI Demonstration}
+
+To facilitate understanding and experimentation, we provide a Streamlit-based web interface that allows:
+
+\begin{enumerate}
+    \item \textbf{Interactive Configuration}: Users can adjust all FL, attack, and defense parameters via intuitive sliders and dropdowns
+    \item \textbf{Real-time Execution}: Run experiments with a single click and observe results as they complete
+    \item \textbf{Dynamic Visualization}: Interactive plots showing clean accuracy and ASR convergence across rounds
+    \item \textbf{Multi-experiment Comparison}: Side-by-side analysis of different defense strategies and attack configurations
+    \item \textbf{Result Export}: Download experimental results as CSV files for further analysis
+\end{enumerate}
+
+The UI makes the research accessible to practitioners and ideal for classroom demonstrations. Run with: \texttt{streamlit run app.py}
+
+\subsection{Reproducibility}
+
+All experiments are reproducible with fixed random seeds. A batch experiment runner (\texttt{run\_experiments.py}) provides pre-configured sweeps to replicate the paper's results:
+
+\begin{itemize}
+    \item \textbf{paper\_table}: Replicate Table~\ref{tab:results} with all defense mechanisms
+    \item \textbf{poison\_ratio}: Sensitivity to poisoning fraction
+    \item \textbf{num\_malicious}: Robustness to multiple attackers
+    \item \textbf{trim\_ratio}: Optimal trimmed mean parameter
+    \item \textbf{iid\_vs\_noniid}: Impact of data distribution
+\end{itemize}
+
+Quick demo scripts are provided for classroom presentations with reduced parameters for faster execution.
+
+---
 We simulate a federated edge learning environment to evaluate backdoor attack effectiveness and defense performance. The experimental configuration is as follows:
 
 \begin{itemize}

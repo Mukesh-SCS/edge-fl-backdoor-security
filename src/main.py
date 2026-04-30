@@ -35,8 +35,24 @@ def set_seed(seed: int):
 
 def resolve_device(requested_device: str) -> str:
     if requested_device != "auto":
+        # Verify the requested device actually works
+        if requested_device == "cuda":
+            try:
+                torch.tensor([1.0]).to("cuda")
+                return "cuda"
+            except (AssertionError, RuntimeError):
+                print("⚠️  WARNING: CUDA requested but not available. Falling back to CPU.")
+                return "cpu"
         return requested_device
-    return "cuda" if torch.cuda.is_available() else "cpu"
+    
+    # Auto-detect device
+    if torch.cuda.is_available():
+        try:
+            torch.tensor([1.0]).to("cuda")
+            return "cuda"
+        except (AssertionError, RuntimeError):
+            return "cpu"
+    return "cpu"
 
 def parse_args():
     p = argparse.ArgumentParser()

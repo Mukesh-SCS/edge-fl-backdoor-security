@@ -12,6 +12,27 @@ Edge AI systems often use **federated learning** to train models across many edg
 
 ---
 
+## 🎯 Interactive UI Demo (NEW!)
+
+**No command line needed!** Run the Streamlit web interface for easy interactive demonstrations:
+
+```bash
+streamlit run app.py
+```
+
+Then open your browser to `http://localhost:8501`
+
+### What You Can Do:
+✅ **Configure experiments interactively** - Adjust rounds, clients, attacks, and defenses with sliders  
+✅ **Run experiments with one click** - See results, metrics, and plots in real-time  
+✅ **Compare multiple configurations** - Side-by-side analysis of different defense strategies  
+✅ **Interactive visualizations** - Hover over plots to see exact values  
+✅ **Download results** - Export CSVs for further analysis  
+
+**Perfect for presentations and demos!** See [UI_DEMO.md](UI_DEMO.md) for detailed guide.
+
+---
+
 ## Features
 
 | Component | Description |
@@ -21,6 +42,7 @@ Edge AI systems often use **federated learning** to train models across many edg
 | **Defenses** | Median, Trimmed Mean, Krum (Byzantine-robust) |
 | **Metrics** | Clean accuracy, Attack Success Rate (ASR) on triggered non-target inputs |
 | **Outputs** | CSV logs in `results/tables/`, plots in `results/figures/` |
+| **UI Demo** | Interactive Streamlit app for easy experimentation |
 
 ---
 
@@ -77,7 +99,35 @@ python -m venv .venv
 pip install -r requirements.txt
 ```
 
-## Run Tests
+### Running the UI Demo (Recommended for Presentations)
+
+```bash
+# Ensure virtual environment is activated
+streamlit run app.py
+```
+
+The app will open automatically in your browser at `http://localhost:8501`
+
+**Features:**
+- Interactive parameter configuration
+- One-click experiment execution
+- Real-time visualization of results
+- Multi-experiment comparison
+- CSV export for results
+
+See [UI_DEMO.md](UI_DEMO.md) for detailed usage guide and demo scenarios.
+
+### Running from Command Line
+
+For batch experiments or scripting, use the command-line interface:
+
+```bash
+python -m src.main --attack backdoor --defense median --rounds 20
+```
+
+---
+
+## Testing
 
 From the project root, run the test suite with `pytest`:
 
@@ -86,24 +136,16 @@ From the project root, run the test suite with `pytest`:
 .venv\Scripts\python.exe -m pytest -q
 
 # Linux/macOS
-# .venv/bin/python -m pytest -q
+python -m pytest -q
 ```
 
 To run a single test file:
 
 ```bash
-.venv\Scripts\python.exe -m pytest tests/test_defenses.py -q
-```
-
-**Run as a module** (required for correct imports):
-
-```bash
-python -m src.main --attack none --defense fedavg
+python -m pytest tests/test_defenses.py -v
 ```
 
 ---
-
-## Quick Start
 
 | Scenario | Command |
 |----------|---------|
